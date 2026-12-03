@@ -46,9 +46,9 @@ kit_env() {  # python env for the kit + Administrator API key for this local sit
   [ -d .venv ] || python3 -m venv .venv
   .venv/bin/pip install -q -r "$KIT/requirements.txt" >/dev/null
   local secret key
-  secret=$($DC exec -T frappe bench --site "$SITE" execute frappe.core.doctype.user.user.generate_keys \
+  secret=$($DC exec -T -w /home/frappe/frappe-bench frappe bench --site "$SITE" execute frappe.core.doctype.user.user.generate_keys \
            --kwargs "{'user': 'Administrator'}" | tail -1 | python3 -c "import sys,json;print(json.load(sys.stdin)['api_secret'])")
-  key=$($DC exec -T frappe bench --site "$SITE" execute frappe.db.get_value \
+  key=$($DC exec -T -w /home/frappe/frappe-bench frappe bench --site "$SITE" execute frappe.db.get_value \
         --args "['User', 'Administrator', 'api_key']" | tail -1 | tr -d '"')
   export FRAPPE_URL="$URL" FRAPPE_API_KEY="$key" FRAPPE_API_SECRET="$secret"
   PY="$PWD/.venv/bin/python"

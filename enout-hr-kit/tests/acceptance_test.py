@@ -136,6 +136,13 @@ class Suite:
             self.track("Shift Type", TEST_SHIFT)
 
         dept = a.get_list("Department", {"company": self.company, "is_group": 0}, ["name"], limit=1)[0]["name"]
+        # test people join at the start of the leave year so they get full (not pro-rated) balances
+        # whatever month the test runs in
+        lp0 = a.get_list("Leave Period", {"company": self.company, "is_active": 1,
+                                          "from_date": ["<=", str(self.future[0])], "to_date": [">=", str(self.future[0])]},
+                         ["from_date"])
+        doj = min(self.past[0] - dt.timedelta(days=60),
+                  dt.date.fromisoformat(str(lp0[0]["from_date"])) if lp0 else self.past[0] - dt.timedelta(days=60))
         desig = a.get_list("Designation", fields=["name"], limit=1)[0]["name"]
         spec = [("hr", "Enout HR", "99901", None), ("manager", "Enout Manager", "99902", "hr"),
                 ("emp1", "Enout Employee", "99903", "manager"), ("emp2", "Enout Employee", "99904", "manager")]
@@ -144,7 +151,7 @@ class Suite:
             for old in a.get_list("Employee", {"attendance_device_id": dev}, ["name"]):
                 raise AssertionError(f"leftover test employee {old['name']} with eSSL ID {dev}; run with --cleanup-only first")
             emp = a.insert({"doctype": "Employee", "first_name": "ZZ Test", "last_name": who.title(), "gender": "Male",
-                            "date_of_birth": "1990-01-01", "date_of_joining": str(self.past[0] - dt.timedelta(days=60)),
+                            "date_of_birth": "1990-01-01", "date_of_joining": str(doj),
                             "company": self.company, "department": dept, "designation": desig,
                             "attendance_device_id": dev, "default_shift": TEST_SHIFT, "holiday_list": self.holiday_list,
                             "status": "Active"})["name"]
@@ -474,7 +481,8 @@ def leave_tests(s: Suite):
 
     def t_over_balance():
         e1 = s.session("emp1")
-        s.expect_rejected(lambda: apply(e1, "emp1", "Sick Leave", s.future[2], s.future[2] + dt.timedelta(days=20)),
+        end = min(s.future[2] + dt.timedelta(days=20), dt.date.fromisoformat(str(s.leave_period["to_date"])))
+        s.expect_rejected(lambda: apply(e1, "emp1", "Sick Leave", s.future[2], end),
                           ["insufficient", "not have enough", "exceed", "maximum", "balance"], "leave beyond balance")
 
     def t_half_day():
@@ -488,19 +496,21 @@ def leave_tests(s: Suite):
 
     def t_holiday_not_counted():
         e2 = s.session("emp2")
-        start = s.future[4]
-        d = start
-        span = []
-        while len(span) < 3:
-            span.append(d)
+        # 3 days around one off-day (e.g. Sat-Sun-Mon): stays within Casual Leave's max
+        # continuous days, and avoids dates the earlier leave tests used
+        used = {str(x) for x in s.future[:4]}
+        end_of_period = dt.date.fromisoformat(str(s.leave_period["to_date"]))
+        d, span = s.future[4], None
+        while d < end_of_period:
+            if str(d) in s.holidays:
+                prev, nxt = d - dt.timedelta(days=1), d + dt.timedelta(days=1)
+                if all(str(x) not in s.holidays and str(x) not in used for x in (prev, nxt)):
+                    span = [prev, d, nxt]
+                    break
             d += dt.timedelta(days=1)
-        hol = sum(1 for x in span if str(x) in s.holidays)
-        if not hol:
-            # extend to include the next holiday/weekly off
-            while str(d) not in s.holidays:
-                d += dt.timedelta(days=1)
-            span = [start + dt.timedelta(days=i) for i in range((d - start).days + 2)]
-            hol = sum(1 for x in span if str(x) in s.holidays)
+        if not span:
+            raise Skip("no single off-day between two working days left in this leave period")
+        hol = 1
         la = apply(e2, "emp2", "Casual Leave", span[0], span[-1])
         assert float(la["total_leave_days"]) == len(span) - hol, \
             f"{len(span)}-day span with {hol} holiday(s) counted as {la['total_leave_days']}"

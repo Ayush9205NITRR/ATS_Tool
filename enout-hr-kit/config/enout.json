@@ -79,7 +79,8 @@
       "name": "Casual Leave",
       "short": "CL",
       "days": 12,
-      "carry_forward": false
+      "carry_forward": false,
+      "max_continuous_days": 3
     },
     {
       "name": "Sick Leave",

@@ -122,6 +122,8 @@ class Setup:
                     "is_optional_leave": 1 if lt.get("optional") else 0, "is_lwp": 0}
             if lt.get("carry_forward"):
                 body["maximum_carry_forwarded_leaves"] = lt.get("max_carry_forward", lt["days"])
+            if "max_continuous_days" in lt:  # 0 = no limit (Frappe's own default for CL is 3)
+                body["max_continuous_days_allowed"] = lt["max_continuous_days"]
             if self.f.get("Leave Type", lt["name"]):
                 self.f.update("Leave Type", lt["name"], body)
                 log(f"~ {lt['name']} ({lt['days']} days{', carry forward' if lt.get('carry_forward') else ''})")

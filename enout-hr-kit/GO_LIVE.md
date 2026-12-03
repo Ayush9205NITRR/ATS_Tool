@@ -64,7 +64,8 @@ pip install -r requirements.txt
 
 ## 3. Fill in your data
 - **`config/enout.json`**: company name, holidays, observance days, and leave days:
-  OL (Observance) 2, CL 12, SL 8, AL 15 with up to 15 days carried forward. Also shift times,
+  OL (Observance) 2, CL 12 (max 3 days in a row; change `max_continuous_days`), SL 8, AL 15 with up to
+  15 days carried forward. Also shift times,
   and the salary split and Professional Tax for your state.
   Set `shift.process_attendance_after` to **your go-live date**.
 - **`config/employees.csv`**: copy `employees.sample.csv` and use one row per person.
