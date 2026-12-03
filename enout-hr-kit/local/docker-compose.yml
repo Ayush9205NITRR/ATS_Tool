@@ -1,0 +1,51 @@
+# Enout HR on your own computer (Mac / Linux / Windows with Docker).
+# Start:  ./run_local.sh        Stop: docker compose stop        Data survives stop/start/reboot.
+# Wipe everything (asks first): ./run_local.sh --reset
+name: enout-hr
+
+services:
+  mariadb:
+    image: mariadb:10.6
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-enout-local-db}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  frappe:
+    image: frappe/bench:latest
+    command: bash /enout/init.sh
+    environment:
+      SITE_NAME: ${SITE_NAME:-hrms.localhost}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-enout-local-db}
+      FRAPPE_BRANCH: version-15
+      GITHUB_TARBALLS_BLOCKED: ${GITHUB_TARBALLS_BLOCKED:-0}
+    volumes:
+      - bench-data:/home/frappe       # Frappe code + site files: kept between restarts
+      - ./init.sh:/enout/init.sh:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  bench-data:
